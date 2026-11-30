@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Submit a PDF print job to a PaperCut Hive cloud node.
-
-Developed by Edge Case Software — https://edgecasesoftware.dev
-"""
+"""Submit a PDF print job to a PaperCut Hive cloud node."""
 
 from __future__ import annotations
 

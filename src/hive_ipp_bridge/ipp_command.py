@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Translate an ippeveprinter job into a PaperCut Hive cloud submission.
-
-Developed by Edge Case Software — https://edgecasesoftware.dev
-"""
+"""Translate an ippeveprinter job into a PaperCut Hive cloud submission."""
 
 from __future__ import annotations
 

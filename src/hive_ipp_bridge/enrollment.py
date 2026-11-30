@@ -1,7 +1,4 @@
-"""Claim PaperCut Hive credentials from a setup link.
-
-Developed by Edge Case Software — https://edgecasesoftware.dev
-"""
+"""Claim PaperCut Hive credentials from a setup link."""
 
 from __future__ import annotations
 

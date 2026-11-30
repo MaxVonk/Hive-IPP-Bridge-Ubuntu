@@ -1,7 +1,4 @@
-"""Manage a Hive IPP Bridge user installation.
-
-Developed by Edge Case Software — https://edgecasesoftware.dev
-"""
+"""Manage a Hive IPP Bridge user installation."""
 
 from __future__ import annotations
 
