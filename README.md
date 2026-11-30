@@ -283,5 +283,4 @@ platform's user setup command.
 If you are not a PaperCut Hive administrator, ask your IT administrator to
 send you a Classic Invitation email.
 
-See [TRADEMARKS.md](TRADEMARKS.md) and [PROVENANCE.md](PROVENANCE.md) before
-publishing or redistributing.
+See [TRADEMARKS.md](TRADEMARKS.md) before publishing or redistributing.
