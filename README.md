@@ -15,13 +15,110 @@ implementation.
 The project code is released under the [MIT License](LICENSE). The license does not
 grant rights to PaperCut trademarks, logos, extension code, or proprietary assets.
 
+## Linux requirements
+
+- Ubuntu 24.04 or another Linux distribution with Python 3.10 or later,
+  systemd user services, CUPS (`lpadmin`, `lpstat`, and `lp`), and
+  `ippeveprinter`.
+- A user D-Bus session with `secret-tool` and an unlocked
+  Secret Service-compatible keyring, such as GNOME Keyring or KDE's provider.
+  Headless sessions must start a compatible keyring provider themselves.
+- A running CUPS scheduler and access to configure a CUPS queue. Avahi and
+  D-Bus must be available for `ippeveprinter`. Loopback port 8631 must be free.
+- Network access to the PaperCut Hive services for your region, an existing
+  Hive environment with a Find-Me printer, and a Classic Invitation for the
+  user who will print. See
+  [PaperCut's network requirements](https://www.papercut.com/help/manuals/pocket-hive/plan-and-get-started/system-requirements/).
+
+The Linux setup targets a **single-user workstation**. The CUPS queue is
+system-wide and forwards jobs to the signed-in user's bridge; it does not
+isolate Hive identities on shared computers.
+
+## Linux getting started
+
+### 1. Install prerequisites
+
+On an Ubuntu 24.04 desktop:
+
+```bash
+sudo apt update
+sudo apt install git python3 cups cups-client cups-ipp-utils libsecret-tools gnome-keyring avahi-daemon
+sudo systemctl enable --now cups.service avahi-daemon.service
+```
+
+On Fedora:
+
+```bash
+sudo dnf install git python3 cups cups-client cups-printerapp libsecret avahi
+sudo systemctl enable --now cups.service avahi-daemon.service
+```
+
+Fedora provides `ippeveprinter` in `cups-printerapp`. Other distributions may
+use different package names.
+
+### 2. Get an invitation and install
+
+Ask your Hive administrator for your own
+[Classic Invitation setup link](#obtaining-the-papercut-hive-setup-link). Treat
+the link as a credential: do not post it or share it with other users.
+
+In the user's normal graphical session, clone the repository and run:
+
+```bash
+git clone https://github.com/MaxVonk/Hive-IPP-Bridge-Ubuntu.git
+cd Hive-IPP-Bridge-Ubuntu
+./install.sh
+```
+
+Run the installer **without `sudo`**, with the desktop keyring unlocked. Paste
+the setup link when prompted. The installer places the command in
+`~/.local/bin`, starts a user-level IPP service, and creates the CUPS queue
+**Hive_IPP_Bridge**. CUPS queue creation may require administrator
+authorization, depending on your CUPS and PolicyKit configuration.
+
+### 3. Print and release a test job
+
+Check the setup and submit a non-sensitive PDF, replacing the example path:
+
+```bash
+~/.local/bin/hive-ipp-bridge status
+lpstat -v Hive_IPP_Bridge
+lp -d Hive_IPP_Bridge -o media=iso_a4_210x297mm /path/to/test.pdf
+```
+
+Alternatively, print from an application to **Hive_IPP_Bridge**. At a Hive
+Find-Me printer, authenticate as the enrolled user and release the job.
+Confirm the output and paper size. A successful CUPS submission or Hive
+acceptance alone does not confirm that the job was physically printed.
+
+This bridge is unofficial; live operation depends on your Hive environment.
+Test the desired paper sizes and printer options before deployment. The Linux
+adapter supports IPP media collections with explicit dimensions and recognizes
+the A4, Letter, Legal, and Ledger names. Other named sizes are rejected;
+advanced finishing options are not passed through.
+
+### Troubleshooting
+
+```bash
+~/.local/bin/hive-ipp-bridge status
+systemctl --user status hive-ipp-bridge.service --no-pager
+journalctl --user -u hive-ipp-bridge.service -n 100 --no-pager
+lpstat -W not-completed -o
+```
+
+If setup cannot access the keyring, check that it is unlocked in the user's
+session. If queue creation fails, check CUPS administration permissions rather
+than running the installer as root. If enrollment fails, ask for a new
+Classic Invitation. Remove credentials and invitation links from any logs
+before sharing them.
+
 ## Linux command-line usage
 
-```text
-hive-ipp-bridge setup
-hive-ipp-bridge status
-hive-ipp-bridge test document.pdf
-hive-ipp-bridge uninstall
+```bash
+~/.local/bin/hive-ipp-bridge setup
+~/.local/bin/hive-ipp-bridge status
+~/.local/bin/hive-ipp-bridge test document.pdf
+~/.local/bin/hive-ipp-bridge uninstall
 ```
 
 `setup` saves client credentials in a Secret Service-compatible desktop keyring,
@@ -41,15 +138,16 @@ does not re-enroll the user. Existing prototype installations can instead provid
 together for migration, but still need a setup link to select the region.
 Later setup runs do not need the link or variables.
 
-`status` checks the credentials, user service, and CUPS queue. `test` submits the
-specified PDF directly and reports whether PaperCut Hive accepted it. `uninstall`
-removes the per-user service and queue while preserving credentials by default;
-use `hive-ipp-bridge uninstall --purge` to remove the credentials as well.
+`status` checks the credentials, region, user service, and CUPS queue. `test`
+submits the specified PDF directly, bypassing CUPS, and reports whether PaperCut
+Hive accepted it. `uninstall` removes the per-user service and queue while
+preserving credentials by default; use
+`~/.local/bin/hive-ipp-bridge uninstall --purge` to remove them as well.
 
 To remove everything installed for the user, run:
 
 ```bash
-hive-ipp-bridge uninstall --full
+~/.local/bin/hive-ipp-bridge uninstall --full
 ```
 
 Full removal also deletes the installed Python files and the managed
@@ -155,57 +253,6 @@ artifacts on Windows.
 The project remains an independent interoperability implementation and must
 not include PaperCut proprietary source, extensions, icons, certificates,
 credentials, or captured network artifacts.
-
-## Linux first-time installation
-
-The system needs Python 3.10 or newer, systemd, CUPS (including `lpadmin` and
-`lpstat`), `secret-tool`, and `ippeveprinter`, plus a running desktop keyring.
-On Fedora, install the system prerequisites and start CUPS first:
-
-```bash
-sudo dnf install python3 cups cups-client cups-printerapp libsecret
-sudo systemctl enable --now cups.service
-```
-
-For an Ubuntu 24.04 desktop, install the prerequisites and start CUPS:
-
-```bash
-sudo apt update
-sudo apt install python3 cups cups-client cups-ipp-utils libsecret-tools gnome-keyring avahi-daemon
-sudo systemctl enable --now cups.service avahi-daemon.service
-```
-
-Run setup in the user's graphical session with their keyring unlocked. Creating
-the system CUPS queue requires CUPS administration permission; the exact
-authorization depends on the system's CUPS and PolicyKit configuration.
-
-Fedora packages `ippeveprinter` separately in `cups-printerapp`. If setup reports
-that command is missing, install that package and rerun `./install.sh`.
-
-After downloading and extracting a release, run its top-level installer:
-
-```bash
-./install.sh
-```
-
-This single command installs `hive-ipp-bridge` in `~/.local/bin` and immediately
-starts interactive setup. Once the system prerequisites are installed, this
-command requires no root access or Python package manager.
-Once setup completes, a CUPS printer named **Hive_IPP_Bridge** appears in print
-dialogs. Afterward, use `hive-ipp-bridge setup` to repair or repeat
-configuration. Package manager installations will install the command directly
-and will not use this bootstrap script.
-
-Check `hive-ipp-bridge status`, submit a PDF with `hive-ipp-bridge test
-document.pdf`, and verify it appears for the enrolled user at a Hive Find-Me
-printer. The test command bypasses CUPS, so also print from an application to
-**Hive_IPP_Bridge** and release that job. Acceptance by Hive alone does not
-confirm physical delivery. Test the desired paper size and finishing options
-before deployment. The bridge is unofficial and has not been validated with
-every Hive region or printer. The Linux adapter supports IPP media collections
-with explicit dimensions and recognizes the A4, Letter, Legal, and Ledger
-names. Other named sizes are rejected rather than silently changed to Letter.
-Advanced finishing options are not passed through.
 
 ## Obtaining the PaperCut Hive setup link
 
