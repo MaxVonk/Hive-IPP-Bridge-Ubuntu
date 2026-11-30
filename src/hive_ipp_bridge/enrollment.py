@@ -14,6 +14,11 @@ import urllib.request
 import uuid
 from dataclasses import dataclass
 
+try:
+    from .config import valid_cloud_endpoint
+except ImportError:
+    from config import valid_cloud_endpoint
+
 
 CLAIM_PATH = "/print-client/secure/printclient-gateway/claim-printclient-token/v2"
 TOKEN_PARAMETERS = ("t", "token", "authToken", "auth-token")
@@ -87,6 +92,15 @@ def parse_setup_link(value: str) -> SetupLink:
     region = _region_from_token(value)
     host = "hive.papercut.com" if region in {None, "us", "us-genesis"} else f"{region}.hive.papercut.com"
     return SetupLink(value, _service_base(host))
+
+
+def cloud_endpoint(value: str) -> str:
+    setup = parse_setup_link(value)
+    hostname = urllib.parse.urlsplit(setup.service_base).hostname
+    endpoint = f"https://cloudnode.{hostname}/print"
+    if not valid_cloud_endpoint(endpoint):
+        raise EnrollmentError("the setup link does not identify a supported Hive cloud region")
+    return endpoint
 
 
 def claim(value: str, *, timeout: float = 15) -> Credentials:

@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import enrollment, ipp_command, submit
-from .config import APPLICATION, IPP_PORT, LINUX_DEVICE_URI, LINUX_QUEUE_NAME
+from .config import APPLICATION, IPP_PORT, LINUX_DEVICE_URI, LINUX_QUEUE_NAME, valid_cloud_endpoint
 
 
 QUEUE_NAME = LINUX_QUEUE_NAME
@@ -81,10 +81,17 @@ def enroll_credentials() -> bool:
             print("error: the prototype credential variables must all be set together", file=sys.stderr)
             return False
         values = environment
+        try:
+            setup_link = input("Paste a PaperCut Hive setup link to determine your cloud region: ")
+            endpoint = enrollment.cloud_endpoint(setup_link)
+        except enrollment.EnrollmentError as error:
+            print(f"error: {error}", file=sys.stderr)
+            return False
     else:
         try:
             print("See 'Obtaining the PaperCut Hive setup link' in README.md.")
             setup_link = input("Paste the PaperCut Hive setup link: ")
+            endpoint = enrollment.cloud_endpoint(setup_link)
             claimed = enrollment.claim(setup_link)
         except enrollment.EnrollmentError as error:
             print(f"error: {error}", file=sys.stderr)
@@ -93,7 +100,8 @@ def enroll_credentials() -> bool:
                   "org-id": claimed.organization_id}
 
     stored: list[str] = []
-    for key in ("client-id", "org-id", "jwt"):
+    values["endpoint"] = endpoint
+    for key in ("client-id", "org-id", "jwt", "endpoint"):
         value = values[key]
         if not value or not secret_store(key, value):
             for stored_key in stored:
@@ -103,14 +111,33 @@ def enroll_credentials() -> bool:
     return True
 
 
-def service_text() -> str:
+def ensure_endpoint() -> bool:
+    endpoint = secret_lookup("endpoint")
+    if endpoint:
+        if valid_cloud_endpoint(endpoint):
+            return True
+        print("error: stored Hive cloud endpoint is invalid; remove it and rerun setup", file=sys.stderr)
+        return False
+    try:
+        print("Your existing installation needs its Hive cloud region.")
+        setup_link = input("Paste a PaperCut Hive setup link for your organization: ")
+        endpoint = enrollment.cloud_endpoint(setup_link)
+    except enrollment.EnrollmentError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return False
+    return secret_store("endpoint", endpoint)
+
+
+def service_text(printer: str) -> str:
+    printer = printer.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
     adapter = str(Path(ipp_command.__file__).resolve()).replace("\\", "\\\\").replace('"', '\\"')
+    adapter = adapter.replace("%", "%%")
     return f"""[Unit]
 Description=Hive IPP Bridge user printer
 After=graphical-session.target
 
 [Service]
-ExecStart=/usr/bin/ippeveprinter -n localhost -r off -2 -s 10,10 -f application/pdf -F application/pdf -p 8631 -c \"{adapter}\" \"Hive IPP Bridge\"
+ExecStart=\"{printer}\" -n localhost -r off -2 -s 10,10 -f application/pdf -F application/pdf -p 8631 -c \"{adapter}\" \"Hive IPP Bridge\"
 Restart=on-failure
 RestartSec=3
 
@@ -151,6 +178,10 @@ def wait_for_printer(uri: str = DEVICE_URI, timeout: float = 5.0) -> bool:
 def setup_command(_args: argparse.Namespace) -> int:
     if not require_commands(("secret-tool", "systemctl", "lpadmin", "lpstat", "ippeveprinter")):
         return 1
+    printer = shutil.which("ippeveprinter")
+    if not printer:
+        print("error: unable to locate ippeveprinter", file=sys.stderr)
+        return 1
     try:
         existing_uri = queue_uri()
     except CupsError as error:
@@ -169,9 +200,10 @@ def setup_command(_args: argparse.Namespace) -> int:
 
     service_path = Path.home() / ".config/systemd/user" / SERVICE_NAME
     service_path.parent.mkdir(parents=True, exist_ok=True)
-    service_path.write_text(service_text(), encoding="utf-8")
+    service_path.write_text(service_text(os.path.abspath(printer)), encoding="utf-8")
     for command in (["systemctl", "--user", "daemon-reload"],
-                    ["systemctl", "--user", "enable", "--now", SERVICE_NAME]):
+                    ["systemctl", "--user", "enable", SERVICE_NAME],
+                    ["systemctl", "--user", "restart", SERVICE_NAME]):
         result = run(command)
         if result.returncode:
             print(result.stderr.strip() or f"error: {' '.join(command)} failed", file=sys.stderr)
@@ -189,6 +221,8 @@ def setup_command(_args: argparse.Namespace) -> int:
 
     if not all(secret_lookup(key) for key in CREDENTIALS) and not enroll_credentials():
         return 1
+    if not ensure_endpoint():
+        return 1
 
     print("Hive IPP Bridge is set up and ready.")
     return 0
@@ -197,6 +231,7 @@ def setup_command(_args: argparse.Namespace) -> int:
 def status_command(_args: argparse.Namespace) -> int:
     credential_state = (all(secret_lookup(key) for key in CREDENTIALS)
                         if shutil.which("secret-tool") else False)
+    endpoint = secret_lookup("endpoint") if shutil.which("secret-tool") else None
     service = (run(["systemctl", "--user", "is-active", SERVICE_NAME]).returncode == 0
                if shutil.which("systemctl") else False)
     try:
@@ -204,7 +239,8 @@ def status_command(_args: argparse.Namespace) -> int:
     except CupsError as error:
         print(f"CUPS error: {error}", file=sys.stderr)
         uri = None
-    states = (("Credentials", credential_state), ("User service", service),
+    states = (("Credentials", credential_state), ("Cloud region", bool(endpoint and valid_cloud_endpoint(endpoint))),
+              ("User service", service),
               ("CUPS queue", uri == DEVICE_URI))
     for label, ready in states:
         print(f"{label}: {'ready' if ready else 'not ready'}")
@@ -217,13 +253,14 @@ def test_command(args: argparse.Namespace) -> int:
     if not require_commands(("secret-tool",)):
         return 1
     credentials = {name: secret_lookup(key) for key, name in CREDENTIALS.items()}
-    if any(value is None for value in credentials.values()):
+    endpoint = secret_lookup("endpoint")
+    if any(value is None for value in credentials.values()) or not endpoint or not valid_cloud_endpoint(endpoint):
         print("error: setup is incomplete; run 'hive-ipp-bridge setup'", file=sys.stderr)
         return 1
     old_environment = {name: os.environ.get(name) for name in credentials}
     try:
         os.environ.update({name: value for name, value in credentials.items() if value})
-        return submit.main([str(args.document)])
+        return submit.main([str(args.document), "--endpoint", endpoint])
     finally:
         for name, value in old_environment.items():
             if value is None:
@@ -282,7 +319,7 @@ def uninstall_command(args: argparse.Namespace) -> int:
     if purge:
         if not require_commands(("secret-tool",)):
             return 1
-        for key in CREDENTIALS:
+        for key in (*CREDENTIALS, "endpoint"):
             run(["secret-tool", "clear", "application", APPLICATION, "key", key])
     if args.full:
         if not remove_user_program():

@@ -27,6 +27,20 @@ class EnrollmentTests(unittest.TestCase):
         with self.assertRaisesRegex(enrollment.EnrollmentError, "recognized"):
             enrollment.parse_setup_link("https://example.com/setup?t=secret")
 
+    def test_regional_link_selects_regional_cloud_node(self):
+        self.assertEqual(
+            enrollment.cloud_endpoint("https://eu.hive.papercut.com/setup?t=secret"),
+            "https://cloudnode.eu.pmitc.papercut.com/print",
+        )
+        self.assertEqual(
+            enrollment.cloud_endpoint("https://hive.papercut.com/setup?t=secret"),
+            "https://cloudnode.pmitc.papercut.com/print",
+        )
+
+    def test_cloud_endpoint_rejects_non_papercut_host(self):
+        with self.assertRaises(enrollment.EnrollmentError):
+            enrollment.cloud_endpoint("http://localhost:9000/setup?t=secret")
+
     @patch("hive_ipp_bridge.enrollment.uuid.uuid4", return_value="generated-client")
     @patch("hive_ipp_bridge.enrollment.urllib.request.urlopen")
     def test_claims_credentials(self, urlopen, _uuid):

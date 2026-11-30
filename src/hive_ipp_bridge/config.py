@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 APPLICATION = "hive-ipp-bridge"
 
 # Keep the existing Linux listener port stable while sharing it with Windows.
@@ -33,5 +35,12 @@ WINDOWS_PROVISIONER_PIPE_NAME = r"\\.\pipe\HiveIPPBridgeProvisioner"
 
 PROGRAM_DATA_DIR_NAME = "Hive IPP Bridge"
 DEFAULT_ENDPOINT = "https://cloudnode.pmitc.papercut.com/print"
+
+
+def valid_cloud_endpoint(endpoint: str) -> bool:
+    return bool(re.fullmatch(
+        r"https://cloudnode\.(?:[a-z0-9-]+\.)?pmitc\.papercut\.com/print", endpoint
+    ))
+
 
 CREDENTIAL_KEYS = ("jwt", "client-id", "org-id")

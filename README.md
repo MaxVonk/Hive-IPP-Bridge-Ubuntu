@@ -34,9 +34,12 @@ supported.
 
 On first setup, the command prompts for the PaperCut Hive setup link, enrolls
 with PaperCut, generates a unique client ID, and stores the resulting
-credentials. Existing prototype installations can instead provide
+credentials and regional cloud endpoint. Existing installations without a
+saved region are prompted for a setup link to determine their region; this
+does not re-enroll the user. Existing prototype installations can instead provide
 `PAPERCUT_HIVE_JWT`, `PAPERCUT_HIVE_CLIENT_ID`, and `PAPERCUT_HIVE_ORG_ID`
-together for migration. Later setup runs do not need the link or variables.
+together for migration, but still need a setup link to select the region.
+Later setup runs do not need the link or variables.
 
 `status` checks the credentials, user service, and CUPS queue. `test` submits the
 specified PDF directly and reports whether PaperCut Hive accepted it. `uninstall`
@@ -164,6 +167,18 @@ sudo dnf install python3 cups cups-client cups-printerapp libsecret
 sudo systemctl enable --now cups.service
 ```
 
+For an Ubuntu 24.04 desktop, install the prerequisites and start CUPS:
+
+```bash
+sudo apt update
+sudo apt install python3 cups cups-client cups-ipp-utils libsecret-tools gnome-keyring avahi-daemon
+sudo systemctl enable --now cups.service avahi-daemon.service
+```
+
+Run setup in the user's graphical session with their keyring unlocked. Creating
+the system CUPS queue requires CUPS administration permission; the exact
+authorization depends on the system's CUPS and PolicyKit configuration.
+
 Fedora packages `ippeveprinter` separately in `cups-printerapp`. If setup reports
 that command is missing, install that package and rerun `./install.sh`.
 
@@ -180,6 +195,17 @@ Once setup completes, a CUPS printer named **Hive_IPP_Bridge** appears in print
 dialogs. Afterward, use `hive-ipp-bridge setup` to repair or repeat
 configuration. Package manager installations will install the command directly
 and will not use this bootstrap script.
+
+Check `hive-ipp-bridge status`, submit a PDF with `hive-ipp-bridge test
+document.pdf`, and verify it appears for the enrolled user at a Hive Find-Me
+printer. The test command bypasses CUPS, so also print from an application to
+**Hive_IPP_Bridge** and release that job. Acceptance by Hive alone does not
+confirm physical delivery. Test the desired paper size and finishing options
+before deployment. The bridge is unofficial and has not been validated with
+every Hive region or printer. The Linux adapter supports IPP media collections
+with explicit dimensions and recognizes the A4, Letter, Legal, and Ledger
+names. Other named sizes are rejected rather than silently changed to Letter.
+Advanced finishing options are not passed through.
 
 ## Obtaining the PaperCut Hive setup link
 
