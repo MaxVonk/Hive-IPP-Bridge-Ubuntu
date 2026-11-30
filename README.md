@@ -4,8 +4,6 @@ Hive IPP Bridge is an independent, unofficial Linux and Windows compatibility
 client that submits local IPP print jobs to PaperCut Hive. It is not affiliated with,
 endorsed by, or supported by PaperCut Software.
 
-Developed and maintained by [Edge Case Software](https://edgecasesoftware.dev).
-
 The Linux implementation uses a user-level CUPS queue and systemd service. The
 Windows implementation uses the Windows Print Spooler, the Microsoft IPP Class
 Driver, a LocalService runtime, and a credential-blind provisioning service.
